@@ -1,0 +1,532 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Straight Rummy</title>
+    <!-- Load Tailwind CSS for beautiful styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Custom styles for a clean, fun look */
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #052e16; /* Dark green felt color */
+        }
+        .card {
+            width: 70px;
+            height: 100px;
+            border: 1px solid #333;
+            background-color: white;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            align-items: center;
+            border-radius: 6px;
+            box-shadow: 1px 1px 4px rgba(0, 0, 0, 0.4);
+            margin: 4px;
+            user-select: none;
+            cursor: pointer;
+            transition: transform 0.1s, box-shadow 0.1s;
+        }
+        .card:hover {
+            transform: translateY(-2px);
+            box-shadow: 2px 4px 6px rgba(0, 0, 0, 0.5);
+        }
+        .card.selected {
+            border: 3px solid #f97316; /* Orange ring for selected cards */
+            transform: translateY(-5px);
+            box-shadow: 0 5px 10px rgba(249, 115, 22, 0.6);
+        }
+        .card-back {
+            background-color: #1d4ed8; /* Blue back color */
+            background-image: radial-gradient(circle, #3b82f6 20%, #1d4ed8 80%);
+            color: white;
+            font-size: 20px;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+        }
+        .rank-top, .rank-bottom {
+            font-size: 16px;
+            font-weight: bold;
+            padding: 2px;
+            line-height: 1;
+        }
+        .symbol-center {
+            font-size: 30px; 
+        }
+        .red-suit { color: #dc2626; } 
+        .black-suit { color: #1f2937; } 
+
+        .meld-area {
+            min-height: 120px;
+            border: 2px dashed #34d399;
+            background-color: rgba(52, 211, 153, 0.1);
+        }
+
+        /* Responsive adjustments for smaller screens */
+        @media (max-width: 600px) {
+            .card {
+                width: 50px;
+                height: 80px;
+            }
+            .rank-top, .rank-bottom {
+                font-size: 12px;
+            }
+            .symbol-center {
+                font-size: 20px;
+            }
+        }
+    </style>
+</head>
+<body class="flex flex-col items-center p-4 min-h-screen">
+
+    <div class="max-w-4xl w-full">
+        <!-- Game Title and Message -->
+        <header class="text-center mb-6 p-4 rounded-xl bg-blue-700 shadow-xl text-white">
+            <h1 class="text-3xl sm:text-4xl font-extrabold tracking-tight">Straight Rummy 🃏</h1>
+            <p class="mt-1 text-sm sm:text-base opacity-90">Form sets (same rank) or runs (sequence, same suit) to empty your hand.</p>
+        </header>
+
+        <!-- Game Message Area & Deadwood Score -->
+        <div class="flex flex-col sm:flex-row justify-between items-center mb-4">
+            <div id="game-message" class="text-center p-3 bg-yellow-200 text-yellow-900 font-semibold rounded-lg shadow-md w-full sm:w-2/3 mb-2 sm:mb-0">
+                Click 'Start New Game' to play!
+            </div>
+            <div class="p-3 bg-gray-800 text-white rounded-lg shadow-md font-bold w-full sm:w-1/4 text-center">
+                Deadwood Score: <span id="deadwood-score">0</span>
+            </div>
+        </div>
+
+        <!-- Melds Area (Completed matches) -->
+        <div class="bg-gray-700 p-3 rounded-xl shadow-lg mb-6">
+            <h2 class="text-lg font-semibold mb-2 text-gray-100">Completed Melds</h2>
+            <div id="melds-area" class="flex flex-wrap items-start meld-area rounded-lg p-2">
+                <!-- Melds will be rendered here -->
+            </div>
+        </div>
+
+        <!-- Stock/Discard Piles & Computer Hand -->
+        <div class="flex justify-between items-start mb-6 bg-emerald-700 p-4 rounded-xl shadow-lg">
+            
+            <!-- Piles -->
+            <div class="flex space-x-4">
+                <div>
+                    <h3 class="text-sm font-semibold text-gray-100 mb-1">Stock Pile</h3>
+                    <div id="stock-pile" class="card card-back flex items-center justify-center">
+                        <span class="text-white">STOCK</span>
+                    </div>
+                </div>
+                <div>
+                    <h3 class="text-sm font-semibold text-gray-100 mb-1">Discard Pile</h3>
+                    <div id="discard-pile" class="card flex items-center justify-center">
+                        <span class="text-gray-400">EMPTY</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Computer Hand (Face Down) -->
+            <div>
+                <h3 class="text-sm font-semibold text-gray-100 mb-1">Computer Hand (<span id="computer-hand-size">0</span> cards)</h3>
+                <div id="computer-hand" class="flex flex-wrap-reverse justify-end">
+                    <!-- Computer cards will be face-down here -->
+                </div>
+            </div>
+        </div>
+
+        <!-- Player's Hand -->
+        <div class="bg-emerald-700 p-4 rounded-xl shadow-lg mb-6">
+            <h2 class="text-xl font-semibold mb-2 text-gray-100">Your Hand</h2>
+            <div id="player-hand" class="flex flex-wrap justify-center min-h-[120px] p-2">
+                <!-- Player cards will be rendered here -->
+            </div>
+        </div>
+
+        <!-- Game Controls -->
+        <div id="controls" class="flex flex-wrap justify-center space-x-2 sm:space-x-4 p-4 bg-gray-800 rounded-xl shadow-xl">
+            <button id="draw-stock-btn" class="px-4 py-2 text-md font-bold rounded-full bg-blue-500 text-white hover:bg-blue-600 transition disabled:opacity-50" disabled>Draw from Stock</button>
+            <button id="draw-discard-btn" class="px-4 py-2 text-md font-bold rounded-full bg-yellow-500 text-gray-900 hover:bg-yellow-600 transition disabled:opacity-50" disabled>Draw Discard</button>
+            
+            <button id="meld-btn" class="px-4 py-2 text-md font-bold rounded-full bg-orange-500 text-white hover:bg-orange-600 transition disabled:opacity-50" disabled>Meld Selected</button>
+            <button id="discard-btn" class="px-4 py-2 text-md font-bold rounded-full bg-red-500 text-white hover:bg-red-600 transition disabled:opacity-50" disabled>Discard Selected</button>
+
+            <button id="new-game-btn" class="px-4 py-2 text-md font-bold rounded-full bg-green-500 text-white hover:bg-green-600 transition">Start New Game</button>
+        </div>
+    </div>
+
+    <script>
+        // Global Constants
+        const SUITS = ["Hearts", "Diamonds", "Clubs", "Spades"];
+        const RANKS = ["A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K"];
+        const SYMBOLS = { "Hearts": "♥", "Diamonds": "♦", "Clubs": "♣", "Spades": "♠" };
+        const RANK_VALUES = { "A": 1, "2": 2, "3": 3, "4": 4, "5": 5, "6": 6, "7": 7, "8": 8, "9": 9, "10": 10, "J": 10, "Q": 10, "K": 10 };
+        const RANK_ORDER = RANKS.reduce((acc, rank, index) => { acc[rank] = index; return acc; }, {});
+
+        // Game State Variables
+        let deck = [];
+        let playerHand = [];
+        let computerHand = [];
+        let discardPile = [];
+        let melds = [];
+        let gameState = {
+            turn: 'player_draw', // player_draw, player_discard, computer
+            isGameActive: false
+        };
+
+        // --- 1. DECK & CARD LOGIC ---
+
+        function buildDeck() {
+            deck = [];
+            for (const suit of SUITS) {
+                for (const rank of RANKS) {
+                    deck.push({ 
+                        rank, 
+                        suit, 
+                        value: RANK_VALUES[rank],
+                        color: (suit === "Hearts" || suit === "Diamonds") ? "red-suit" : "black-suit",
+                        id: `${rank}${suit}`
+                    });
+                }
+            }
+        }
+
+        function shuffleDeck() {
+            for (let i = deck.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [deck[i], deck[j]] = [deck[j], deck[i]]; // Swap
+            }
+        }
+
+        function dealCard(hand) {
+            if (deck.length === 0) return null;
+            const card = deck.pop();
+            hand.push(card);
+            return card;
+        }
+        
+        // --- 2. RUMMY SCORING AND VALIDATION ---
+
+        function calculateDeadwoodScore(hand) {
+            // Deadwood is the score of all unmatched cards.
+            // Since we move melded cards out, the deadwood is just the current hand score.
+            return hand.reduce((sum, card) => sum + card.value, 0);
+        }
+
+        function isValidMeld(cards) {
+            if (cards.length < 3) return false;
+
+            // Check for a Set (3 or 4 of the same rank)
+            const isSet = cards.every(card => card.rank === cards[0].rank);
+            if (isSet) return true;
+
+            // Check for a Run (3+ consecutive cards of the same suit)
+            const isRun = cards.every(card => card.suit === cards[0].suit);
+            if (!isRun) return false;
+
+            // Sort cards by rank order for sequence check
+            cards.sort((a, b) => RANK_ORDER[a.rank] - RANK_ORDER[b.rank]);
+
+            // Check if ranks are consecutive
+            for (let i = 0; i < cards.length - 1; i++) {
+                if (RANK_ORDER[cards[i+1].rank] !== RANK_ORDER[cards[i].rank] + 1) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+
+        // --- 3. RENDERING & UI ---
+
+        function renderCard(card, isHidden = false) {
+            const cardElement = document.createElement('div');
+            cardElement.classList.add('card');
+            cardElement.dataset.id = card.id;
+
+            if (isHidden) {
+                cardElement.classList.add('card-back', 'flex');
+                cardElement.innerHTML = `<span>🃏</span>`;
+            } else {
+                cardElement.classList.add('bg-white');
+                cardElement.innerHTML = `
+                    <div class="rank-top ${card.color}">${card.rank}</div>
+                    <div class="symbol-center ${card.color}">${SYMBOLS[card.suit]}</div>
+                    <div class="rank-bottom ${card.color} transform rotate-180">${card.rank}</div>
+                `;
+            }
+            return cardElement;
+        }
+
+        function updateUI(message = null) {
+            // Deadwood Score
+            document.getElementById('deadwood-score').textContent = calculateDeadwoodScore(playerHand);
+
+            // Player Hand
+            const playerHandDiv = document.getElementById('player-hand');
+            playerHandDiv.innerHTML = '';
+            playerHand.sort((a, b) => RANK_ORDER[a.rank] - RANK_ORDER[b.rank] || SUITS.indexOf(a.suit) - SUITS.indexOf(b.suit));
+            playerHand.forEach(card => playerHandDiv.appendChild(renderCard(card)));
+
+            // Computer Hand (Only render backs)
+            const computerHandDiv = document.getElementById('computer-hand');
+            computerHandDiv.innerHTML = '';
+            document.getElementById('computer-hand-size').textContent = computerHand.length;
+            for (let i = 0; i < computerHand.length; i++) {
+                computerHandDiv.appendChild(renderCard({id: `comp${i}`}, true));
+            }
+
+            // Discard Pile
+            const discardPileDiv = document.getElementById('discard-pile');
+            discardPileDiv.innerHTML = '';
+            if (discardPile.length > 0) {
+                const topCard = discardPile[discardPile.length - 1];
+                discardPileDiv.appendChild(renderCard(topCard, false));
+                discardPileDiv.classList.remove('justify-center');
+            } else {
+                 discardPileDiv.innerHTML = `<span class="text-gray-400">EMPTY</span>`;
+                 discardPileDiv.classList.add('justify-center');
+            }
+
+            // Stock Pile
+            document.getElementById('stock-pile').style.opacity = deck.length > 0 ? 1 : 0.5;
+
+            // Melds Area
+            const meldsAreaDiv = document.getElementById('melds-area');
+            meldsAreaDiv.innerHTML = '';
+            melds.forEach(meld => {
+                const meldGroup = document.createElement('div');
+                meldGroup.classList.add('flex', 'p-1', 'm-1', 'bg-teal-600', 'rounded', 'shadow');
+                meld.forEach(card => meldGroup.appendChild(renderCard(card)));
+                meldsAreaDiv.appendChild(meldGroup);
+            });
+
+            // Update Message
+            if (message) setMessage(message);
+
+            // Re-attach card selection listener for the new hand
+            addCardClickListener();
+            
+            // Check for win condition
+            if (playerHand.length === 0) {
+                endGame("Player");
+            } else if (computerHand.length === 0) {
+                endGame("Computer");
+            }
+        }
+
+        function setMessage(text, type = 'info') {
+            const messageDiv = document.getElementById('game-message');
+            messageDiv.textContent = text;
+            messageDiv.className = 'text-center p-3 font-semibold rounded-lg shadow-md w-full sm:w-2/3 mb-2 sm:mb-0'; // Reset classes
+            
+            if (type === 'win') {
+                messageDiv.classList.add('bg-green-300', 'text-green-900');
+            } else if (type === 'lose') {
+                messageDiv.classList.add('bg-red-300', 'text-red-900');
+            } else if (type === 'error') {
+                messageDiv.classList.add('bg-pink-300', 'text-pink-900');
+            } else { // info / default
+                messageDiv.classList.add('bg-yellow-200', 'text-yellow-900');
+            }
+        }
+        
+        function toggleControls(turn) {
+            gameState.turn = turn;
+            
+            const isDrawPhase = turn === 'player_draw';
+            const isDiscardPhase = turn === 'player_discard';
+            
+            document.getElementById('draw-stock-btn').disabled = !isDrawPhase || deck.length === 0;
+            document.getElementById('draw-discard-btn').disabled = !isDrawPhase || discardPile.length === 0;
+            
+            // Meld and Discard buttons rely on cards being selected
+            // We'll re-enable them later based on selection count
+            document.getElementById('meld-btn').disabled = !isDiscardPhase;
+            document.getElementById('discard-btn').disabled = !isDiscardPhase;
+
+            document.getElementById('new-game-btn').disabled = gameState.isGameActive;
+        }
+        
+        function addCardClickListener() {
+            document.querySelectorAll('#player-hand .card').forEach(cardEl => {
+                cardEl.onclick = (e) => {
+                    if (gameState.turn === 'player_discard') {
+                        cardEl.classList.toggle('selected');
+                        checkMeldAndDiscardReadiness();
+                    } else {
+                        setMessage("You must draw a card first!", 'error');
+                    }
+                };
+            });
+        }
+        
+        function checkMeldAndDiscardReadiness() {
+            const selectedCards = getSelectedCards();
+            
+            // Discard button: Enable if exactly one card is selected
+            document.getElementById('discard-btn').disabled = !(selectedCards.length === 1 && gameState.turn === 'player_discard');
+            
+            // Meld button: Enable if 3 or 4 cards are selected
+            const canMeld = (selectedCards.length >= 3 && selectedCards.length <= 4) && gameState.turn === 'player_discard';
+            document.getElementById('meld-btn').disabled = !canMeld;
+        }
+
+        function getSelectedCards() {
+            const selectedElements = document.querySelectorAll('#player-hand .card.selected');
+            return Array.from(selectedElements).map(el => playerHand.find(c => c.id === el.dataset.id));
+        }
+
+        // --- 4. GAME FLOW ---
+
+        function startGame() {
+            buildDeck();
+            shuffleDeck();
+            playerHand = [];
+            computerHand = [];
+            discardPile = [];
+            melds = [];
+            gameState.isGameActive = true;
+            
+            // Deal initial 7 cards to each player
+            for (let i = 0; i < 7; i++) {
+                dealCard(playerHand);
+                dealCard(computerHand);
+            }
+            
+            // Start the Discard Pile
+            discardPile.push(deck.pop());
+
+            updateUI("It's your turn! Draw a card from the Stock or the Discard Pile.");
+            toggleControls('player_draw');
+        }
+
+        function drawCard(source) {
+            if (gameState.turn !== 'player_draw') return;
+
+            let card = null;
+            if (source === 'stock' && deck.length > 0) {
+                card = dealCard(playerHand);
+                setMessage(`You drew ${card.rank} of ${card.suit} from the Stock. Now Meld or Discard.`, 'info');
+            } else if (source === 'discard' && discardPile.length > 0) {
+                card = discardPile.pop(); // Take from discard pile
+                playerHand.push(card); // Add to hand
+                setMessage(`You took the ${card.rank} of ${card.suit} from the Discard Pile. Now Meld or Discard.`, 'info');
+            } else {
+                setMessage("Cannot draw: the selected pile is empty.", 'error');
+                return;
+            }
+
+            updateUI();
+            toggleControls('player_discard'); // Move to discard phase
+        }
+        
+        function meldSelected() {
+            const selectedCards = getSelectedCards();
+            if (selectedCards.length < 3 || selectedCards.length > 4) {
+                return setMessage("Select 3 or 4 cards to meld.", 'error');
+            }
+            
+            if (isValidMeld(selectedCards)) {
+                // Remove cards from player hand
+                playerHand = playerHand.filter(card => !selectedCards.some(sCard => sCard.id === card.id));
+                melds.push(selectedCards);
+                
+                // Clear selection and re-render
+                document.querySelectorAll('#player-hand .card').forEach(el => el.classList.remove('selected'));
+                updateUI(`Meld successful! You now have ${playerHand.length} cards left.`);
+                
+                // Reset buttons based on new hand size (meld is optional, so no state change yet)
+                checkMeldAndDiscardReadiness(); 
+
+            } else {
+                setMessage("Those cards do not form a valid Set (same rank) or Run (same suit, sequence).", 'error');
+            }
+        }
+
+        function discardSelected() {
+            const selectedCards = getSelectedCards();
+            if (selectedCards.length !== 1) {
+                return setMessage("You must select exactly ONE card to discard.", 'error');
+            }
+            if (gameState.turn !== 'player_discard') return;
+
+            const discardedCard = selectedCards[0];
+
+            // 1. Remove from hand
+            playerHand = playerHand.filter(card => card.id !== discardedCard.id);
+
+            // 2. Add to discard pile
+            discardPile.push(discardedCard);
+
+            updateUI(`You discarded the ${discardedCard.rank} of ${discardedCard.suit}. Computer's turn...`);
+            toggleControls(null); // Disable buttons temporarily
+
+            // 3. Start Computer Turn
+            setTimeout(computerTurn, 1500);
+        }
+
+        function computerTurn() {
+            if (computerHand.length === 0) return; // Should already be caught by win check
+
+            let cardDrawn = null;
+            let drawSource = 'Stock';
+
+            // Computer AI (Simple Logic):
+            // 1. Check if top discard completes a set/run (too complex for v1).
+            // 2. Simple V1: Always draw from stock unless discard pile is the last card.
+            if (discardPile.length > 0) {
+                // For simplicity, computer always draws stock unless deck is empty
+                if (deck.length > 0) {
+                    cardDrawn = dealCard(computerHand);
+                    drawSource = 'Stock';
+                } else {
+                    cardDrawn = discardPile.pop();
+                    computerHand.push(cardDrawn);
+                    drawSource = 'Discard';
+                }
+            } else { // Must draw from stock
+                 cardDrawn = dealCard(computerHand);
+                 drawSource = 'Stock';
+            }
+            
+            setMessage(`Computer draws from ${drawSource}.`);
+            updateUI();
+
+            // Computer Discard (Simple Logic: Discard the card with the highest value/rank)
+            // Sort by deadwood value (high to low)
+            computerHand.sort((a, b) => b.value - a.value); 
+            const cardToDiscard = computerHand.pop();
+            discardPile.push(cardToDiscard);
+
+            setTimeout(() => {
+                setMessage(`Computer discards a card. It's your turn now!`);
+                updateUI();
+                toggleControls('player_draw');
+            }, 1000);
+        }
+
+        function endGame(winner) {
+            gameState.isGameActive = false;
+            if (winner === "Player") {
+                setMessage(`RUMMY! You won the round! Your deadwood score is 0.`, 'win');
+            } else {
+                setMessage(`Computer RUMMY! You lose. Your deadwood score is ${calculateDeadwoodScore(playerHand)}.`, 'lose');
+            }
+            toggleControls(null);
+            document.getElementById('new-game-btn').disabled = false;
+        }
+
+        // --- 5. EVENT LISTENERS ---
+
+        document.getElementById('new-game-btn').addEventListener('click', startGame);
+        document.getElementById('draw-stock-btn').addEventListener('click', () => drawCard('stock'));
+        document.getElementById('draw-discard-btn').addEventListener('click', () => drawCard('discard'));
+        document.getElementById('meld-btn').addEventListener('click', meldSelected);
+        document.getElementById('discard-btn').addEventListener('click', discardSelected);
+        
+        // Start with an initial message
+        setMessage("Click 'Start New Game' to play Rummy!");
+    </script>
+</body>
+</html>
+
